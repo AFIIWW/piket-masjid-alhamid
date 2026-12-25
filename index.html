@@ -1,0 +1,1115 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Manajemen Piket Kebersihan - Masjid Jami Al-Hamid</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        cream: {
+                            bg: '#FDFBF7',
+                            soft: '#F5EFE6',
+                            border: '#E8DEC8',
+                        },
+                        gold: {
+                            DEFAULT: '#C5A059',
+                            hover: '#B08D4C',
+                            light: '#F9F3E6',
+                            border: '#E5CFA0',
+                        },
+                        bronze: {
+                            DEFAULT: '#2B241A',
+                            dark: '#1F1A12',
+                            light: '#3D3326',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-cream-bg text-[#2C261F] font-sans min-h-screen flex flex-col antialiased">
+
+    <!-- Custom Notification Modal -->
+    <div id="customModal" class="fixed inset-0 bg-bronze-dark/60 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-2xl border border-cream-border shadow-2xl max-w-sm w-full p-6 text-center transform transition-all">
+            <div id="modalIconContainer" class="w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4 bg-gold-light text-gold-hover text-2xl font-bold border border-gold-border">
+                ✓
+            </div>
+            <h3 id="modalTitle" class="text-lg font-bold text-bronze mb-2">Notifikasi</h3>
+            <p id="modalMessage" class="text-sm text-[#706556] mb-6">Pesan informasi sistem.</p>
+            <button onclick="closeModal()" class="w-full py-2.5 px-4 bg-gold hover:bg-gold-hover text-white font-semibold rounded-xl transition cursor-pointer shadow-sm">
+                Mengerti
+            </button>
+        </div>
+    </div>
+
+    <!-- Main App Container -->
+    <div id="app" class="flex-1 flex flex-col min-h-screen"></div>
+
+    <script>
+        // --- MASTER DATA ---
+        const AREAS = [
+            'Ruang Utama & Mimbar',
+            'Serambi & Teras',
+            'Tempat Wudhu',
+            'Kamar Mandi & Toilet',
+            'Halaman & Parkir'
+        ];
+
+        const GROUPS = ['Kelompok 1', 'Kelompok 2', 'Kelompok 3', 'Kelompok 4', 'Kelompok 5'];
+
+        // Tanggal lokal (bukan UTC), offset dalam hari
+        function ymd(offset = 0, base = null) {
+            const d = base ? new Date(base + 'T00:00:00') : new Date();
+            d.setDate(d.getDate() + offset);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+        const clean = v => v.trim().replace(/[<>"`]/g, '');
+
+        const DEFAULT_STATE = {
+            currentUser: null,
+            activeTab: 'dashboard',
+            mobileMenuOpen: false,
+            selectedMonth: ymd().slice(0, 7),
+            showAllProof: false,
+            members: [
+                { id: 1, name: 'Ibu Nia Herniati', role: 'admin', group: 'Pengurus DKM', email: 'admin@masjid.com', password: 'admin123', phone: '081234567890' },
+                { id: 2, name: 'Ibu Siti Aminah', role: 'member', group: 'Kelompok 1', email: 'siti@masjid.com', password: 'anggota123', phone: '081298765432' },
+                { id: 3, name: 'Ibu Rina Marlina', role: 'member', group: 'Kelompok 2', email: 'rina@masjid.com', password: 'anggota123', phone: '081388889999' },
+                { id: 4, name: 'Ibu Dewi Lestari', role: 'member', group: 'Kelompok 3', email: 'dewi@masjid.com', password: 'anggota123', phone: '081577776666' },
+                { id: 5, name: 'Ibu Euis Kartika', role: 'member', group: 'Kelompok 4', email: 'euis@masjid.com', password: 'anggota123', phone: '081955554444' }
+            ],
+            schedules: [
+                {
+                    id: 1,
+                    date: ymd(),
+                    shift: 'Pagi (06:00 - 08:00)',
+                    area: 'Ruang Utama & Mimbar',
+                    group: 'Kelompok 1',
+                    memberId: 2,
+                    memberName: 'Ibu Siti Aminah',
+                    status: 'Belum Konfirmasi',
+                    proof: '',
+                    notes: '',
+                    adminComment: ''
+                },
+                {
+                    id: 2,
+                    date: ymd(),
+                    shift: 'Sore (16:00 - 18:00)',
+                    area: 'Tempat Wudhu',
+                    group: 'Kelompok 2',
+                    memberId: 3,
+                    memberName: 'Ibu Rina Marlina',
+                    status: 'Menunggu Verifikasi',
+                    proof: 'https://placehold.co/600x360/F9F3E6/8A6518?text=Bukti+Kebersihan+Tempat+Wudhu',
+                    notes: 'Lantai tempat wudhu sudah disikat dan saluran air bersih.',
+                    adminComment: ''
+                },
+                {
+                    id: 3,
+                    date: ymd(1),
+                    shift: 'Pagi (06:00 - 08:00)',
+                    area: 'Serambi & Teras',
+                    group: 'Kelompok 3',
+                    memberId: 4,
+                    memberName: 'Ibu Dewi Lestari',
+                    status: 'Belum Konfirmasi',
+                    proof: '',
+                    notes: '',
+                    adminComment: ''
+                },
+                {
+                    id: 4,
+                    date: ymd(-1),
+                    shift: 'Pagi (06:00 - 08:00)',
+                    area: 'Kamar Mandi & Toilet',
+                    group: 'Kelompok 4',
+                    memberId: 5,
+                    memberName: 'Ibu Euis Kartika',
+                    status: 'Tidak Hadir',
+                    proof: '',
+                    notes: 'Berhalangan karena ada keperluan keluarga di luar kota.',
+                    adminComment: 'Diterima, akan dicarikan pengganti dari Kelompok 5.'
+                }
+            ]
+        };
+
+        let state = loadState();
+        let editMemberId = null;
+
+        function loadState() {
+            try {
+                const saved = localStorage.getItem('masjid_alhamid_piket_v5');
+                if (saved) return JSON.parse(saved);
+            } catch (e) {
+                console.error("Gagal memuat localStorage:", e);
+            }
+            return JSON.parse(JSON.stringify(DEFAULT_STATE));
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem('masjid_alhamid_piket_v5', JSON.stringify(state));
+            } catch (e) {
+                console.error("Gagal menyimpan ke localStorage:", e);
+                alert("Data gagal disimpan. Penyimpanan browser mungkin penuh.");
+            }
+        }
+
+        // --- HELPERS ---
+        function getStatusBadgeClass(status) {
+            if (status === 'Terverifikasi' || status === 'Hadir') {
+                return 'bg-[#E6F4EA] text-[#1E6B38] border border-[#C3E6CB]';
+            }
+            if (status === 'Akan Hadir') {
+                return 'bg-[#E8F0FE] text-[#1A4FA0] border border-[#C6D7F5]';
+            }
+            if (status === 'Menunggu Verifikasi') {
+                return 'bg-gold-light text-[#8A6518] border border-gold-border';
+            }
+            if (status === 'Minta Ulang Bukti' || status === 'Tidak Hadir') {
+                return 'bg-[#FDECEC] text-[#B42318] border border-[#F5C2C7]';
+            }
+            return 'bg-[#FEF3DC] text-[#8A5A0A] border border-[#F3D9A4]';
+        }
+
+        function showModal(title, message, isError = false) {
+            document.getElementById('modalTitle').innerText = title;
+            document.getElementById('modalMessage').innerText = message;
+            const icon = document.getElementById('modalIconContainer');
+            if (isError) {
+                icon.className = 'w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4 bg-[#FDECEC] text-[#B42318] text-2xl font-bold border border-[#F5C2C7]';
+                icon.innerText = '!';
+            } else {
+                icon.className = 'w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4 bg-gold-light text-gold-hover text-2xl font-bold border border-gold-border';
+                icon.innerText = '✓';
+            }
+            const modal = document.getElementById('customModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('customModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function toggleMobileMenu() {
+            state.mobileMenuOpen = !state.mobileMenuOpen;
+            render();
+        }
+
+        // --- AUTH ---
+        function handleLogin(e) {
+            e.preventDefault();
+            const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+            const password = document.getElementById('loginPassword').value;
+            const user = state.members.find(m => m.email.toLowerCase() === email && m.password === password);
+            if (!user) {
+                showModal('Login Gagal', 'Email atau password salah.', true);
+                return;
+            }
+
+            state.currentUser = user;
+            state.activeTab = 'dashboard';
+            state.mobileMenuOpen = false;
+            saveState();
+            render();
+            showModal('Login Berhasil', `Assalamu'alaikum, selamat datang kembali ${user.name}.`);
+        }
+
+        function logout() {
+            state.currentUser = null;
+            state.mobileMenuOpen = false;
+            saveState();
+            render();
+        }
+
+        function switchTab(tab) {
+            state.activeTab = tab;
+            state.mobileMenuOpen = false;
+            render();
+        }
+
+        // --- MAIN RENDER ---
+        function render() {
+            const app = document.getElementById('app');
+            if (!state.currentUser) {
+                app.innerHTML = renderLoginPage();
+            } else {
+                app.innerHTML = renderDashboardLayout();
+            }
+        }
+
+        // --- LOGIN VIEW ---
+        function renderLoginPage() {
+            return `
+                <div class="min-h-screen w-full flex items-center justify-center p-4" style="background: radial-gradient(circle at top right, #F5EFE6 0%, #FDFBF7 55%, #F0E4CC 100%);">
+                    <div class="bg-white rounded-2xl border border-cream-border border-t-[6px] border-t-gold shadow-xl max-w-md w-full p-6 sm:p-8">
+                        <div class="text-center mb-7">
+                            <div class="w-16 h-16 bg-gold-light border border-gold-border rounded-2xl flex items-center justify-center text-3xl mx-auto mb-4 shadow-sm">
+                                🕌
+                            </div>
+                            <h1 class="text-xl sm:text-2xl font-extrabold text-bronze tracking-tight">Sistem Manajemen Piket</h1>
+                            <p class="text-xs font-bold uppercase tracking-widest text-gold-hover mt-1.5">Masjid Jami Al-Hamid</p>
+                            <p class="text-xs text-[#706556] mt-1">Kp. Cibanjaran RT 04 / RW 03 Kel. Cipari</p>
+                        </div>
+
+                        <form onsubmit="handleLogin(event)" class="space-y-4">
+                            <div>
+                                <label class="block text-xs font-semibold uppercase tracking-wide text-[#706556] mb-1.5">Email Akun</label>
+                                <input type="email" id="loginEmail" required class="w-full px-3.5 py-2.5 rounded-xl border border-[#D8CCB6] bg-[#FFFEFC] text-sm focus:outline-none focus:ring-2 focus:ring-gold/40 focus:border-gold" placeholder="contoh@masjid.com">
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold uppercase tracking-wide text-[#706556] mb-1.5">Password</label>
+                                <input type="password" id="loginPassword" required class="w-full px-3.5 py-2.5 rounded-xl border border-[#D8CCB6] bg-[#FFFEFC] text-sm focus:outline-none focus:ring-2 focus:ring-gold/40 focus:border-gold" placeholder="Masukkan password">
+                            </div>
+
+                            <div class="bg-gold-light border border-gold-border rounded-xl p-3.5 text-xs text-[#5C4618] leading-relaxed">
+                                <span class="font-bold">💡 Info Akun Uji Coba Cepat:</span><br>
+                                • Admin: <span class="italic font-medium">admin@masjid.com</span> / admin123<br>
+                                • Anggota: <span class="italic font-medium">siti@masjid.com</span> / anggota123
+                            </div>
+
+                            <button type="submit" class="w-full py-3 px-4 bg-gold hover:bg-gold-hover text-white font-bold rounded-xl shadow-md hover:shadow-lg transition cursor-pointer mt-2">
+                                Masuk Aplikasi
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- DASHBOARD LAYOUT ---
+        function renderDashboardLayout() {
+            const user = state.currentUser;
+            const isAdmin = user.role === 'admin';
+
+            const navItems = isAdmin ? [
+                { id: 'dashboard', label: 'Dashboard', icon: '📌' },
+                { id: 'members', label: 'Kelola Anggota', icon: '👥' },
+                { id: 'schedules', label: 'Jadwal Piket', icon: '📅' },
+                { id: 'proof', label: 'Verifikasi Foto', icon: '📷' },
+                { id: 'recap', label: 'Rekap Bulanan', icon: '📊' },
+            ] : [
+                { id: 'dashboard', label: 'Dashboard', icon: '📌' },
+                { id: 'schedules', label: 'Jadwal Saya', icon: '📅' },
+                { id: 'proof', label: 'Unggah Bukti', icon: '📤' },
+                { id: 'recap', label: 'Rekap Bulanan', icon: '📊' },
+            ];
+
+            const navButtonsHtml = navItems.map(item => {
+                const active = state.activeTab === item.id;
+                return `
+                    <button onclick="switchTab('${item.id}')" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm transition cursor-pointer ${active ? 'bg-gold text-white font-semibold shadow-sm' : 'text-[#E5DCCB] hover:bg-gold/15 hover:text-white font-medium'}">
+                        <span class="text-base">${item.icon}</span>
+                        <span>${item.label}</span>
+                    </button>
+                `;
+            }).join('');
+
+            return `
+                <div class="flex flex-1 min-h-screen w-full relative">
+                    <!-- Sidebar Desktop -->
+                    <aside class="hidden md:flex md:flex-col w-64 bg-bronze text-cream-bg shrink-0 border-r border-bronze-light">
+                        <div class="p-5 border-b border-bronze-light flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-gold/20 text-gold flex items-center justify-center text-xl shrink-0">🕌</div>
+                            <div class="min-w-0">
+                                <h3 class="text-sm font-bold text-white truncate">Masjid Jami Al-Hamid</h3>
+                                <p class="text-[11px] text-[#D4B475] font-medium">Manajemen Piket Jumsih</p>
+                            </div>
+                        </div>
+
+                        <nav class="flex-1 p-4 space-y-2">
+                            ${navButtonsHtml}
+                        </nav>
+
+                        <div class="p-4 border-t border-bronze-light">
+                            <button onclick="logout()" class="w-full py-2.5 px-4 bg-[#C84B31] hover:bg-[#A83B24] text-white text-sm font-semibold rounded-xl transition cursor-pointer">
+                                Keluar
+                            </button>
+                        </div>
+                    </aside>
+
+                    <!-- Mobile Sidebar Drawer -->
+                    ${state.mobileMenuOpen ? `
+                        <div class="fixed inset-0 z-40 md:hidden flex">
+                            <div class="fixed inset-0 bg-bronze-dark/60" onclick="toggleMobileMenu()"></div>
+                            <aside class="relative w-64 max-w-[80vw] bg-bronze text-cream-bg flex flex-col z-50 h-full shadow-2xl">
+                                <div class="p-5 border-b border-bronze-light flex items-center justify-between">
+                                    <div class="flex items-center gap-2.5">
+                                        <span class="text-xl">🕌</span>
+                                        <div>
+                                            <h3 class="text-sm font-bold text-white">Masjid Jami Al-Hamid</h3>
+                                            <p class="text-[11px] text-[#D4B475]">Piket Kebersihan</p>
+                                        </div>
+                                    </div>
+                                    <button onclick="toggleMobileMenu()" class="text-[#E5DCCB] hover:text-white p-1 text-lg">✕</button>
+                                </div>
+                                <nav class="flex-1 p-4 space-y-2">
+                                    ${navButtonsHtml}
+                                </nav>
+                                <div class="p-4 border-t border-bronze-light">
+                                    <button onclick="logout()" class="w-full py-2.5 px-4 bg-[#C84B31] text-white text-sm font-semibold rounded-xl">Keluar</button>
+                                </div>
+                            </aside>
+                        </div>
+                    ` : ''}
+
+                    <!-- Main Column -->
+                    <div class="flex-1 flex flex-col min-w-0 bg-cream-bg">
+                        <!-- Header -->
+                        <header class="bg-white border-b border-cream-border px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 sticky top-0 z-30">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <button onclick="toggleMobileMenu()" class="md:hidden p-2 rounded-lg bg-cream-soft border border-cream-border text-bronze cursor-pointer" aria-label="Buka Menu">
+                                    ☰
+                                </button>
+                                <div class="min-w-0">
+                                    <h2 class="text-base sm:text-lg font-bold text-bronze truncate">${getPageTitle()}</h2>
+                                    <p class="text-[11px] sm:text-xs text-[#706556] truncate">Masjid Jami Al-Hamid • Kp. Cibanjaran RT 04 / RW 03</p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-3 shrink-0">
+                                <div class="text-right hidden sm:block">
+                                    <div class="text-sm font-bold text-bronze leading-tight">${user.name}</div>
+                                    <span class="inline-block mt-0.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${isAdmin ? 'bg-gold-light text-[#8A6518] border border-gold-border' : 'bg-[#E6F4EA] text-[#1E6B38] border border-[#C3E6CB]'}">
+                                        ${isAdmin ? 'Admin DKM / RT' : user.group}
+                                    </span>
+                                </div>
+                                <button onclick="logout()" class="py-2 px-3.5 rounded-xl border border-gold text-gold-hover hover:bg-gold-light text-xs font-semibold transition cursor-pointer">
+                                    Keluar
+                                </button>
+                            </div>
+                        </header>
+
+                        <!-- Content -->
+                        <main class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
+                            ${renderActiveTab()}
+                        </main>
+                    </div>
+                </div>
+            `;
+        }
+
+        function getPageTitle() {
+            const map = {
+                dashboard: 'Dashboard Overview',
+                members: 'Kelola Data Anggota & Kelompok',
+                schedules: state.currentUser.role === 'admin' ? 'Jadwal Piket & Area Masjid' : 'Jadwal Piket Saya',
+                proof: state.currentUser.role === 'admin' ? 'Verifikasi Foto Bukti' : 'Unggah Bukti Kebersihan',
+                recap: 'Rekapitulasi Absensi Bulanan'
+            };
+            return map[state.activeTab] || 'Dashboard';
+        }
+
+        function renderActiveTab() {
+            switch (state.activeTab) {
+                case 'dashboard': return renderDashboardTab();
+                case 'members': return renderMembersTab();
+                case 'schedules': return renderSchedulesTab();
+                case 'proof': return renderProofTab();
+                case 'recap': return renderRecapTab();
+                default: return '<div class="p-6 text-center text-sm text-[#706556]">Halaman tidak ditemukan.</div>';
+            }
+        }
+
+        // --- PENGINGAT (muncul otomatis untuk jadwal hari ini & besok) ---
+        function renderReminders() {
+            const isAdmin = state.currentUser.role === 'admin';
+            const list = state.schedules.filter(s => (s.date === ymd() || s.date === ymd(1))
+                && ['Belum Konfirmasi', 'Akan Hadir'].includes(s.status)
+                && (isAdmin || s.memberId === state.currentUser.id));
+            if (!list.length) return '';
+            return `<div class="bg-gold-light border-2 border-gold rounded-2xl p-5 space-y-3">
+                <h4 class="font-bold text-bronze">🔔 Pengingat Jadwal Piket</h4>
+                ${list.map(s => `<div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span><b>${s.date === ymd() ? 'Hari ini' : 'Besok'}</b> • ${s.shift} • ${s.area}${isAdmin ? ' — ' + s.memberName : ''} (${s.status})</span>
+                    ${isAdmin ? waButton(s) : `<button onclick="switchTab('proof')" class="px-3 py-1.5 rounded-lg bg-gold text-white text-xs font-bold">${s.status === 'Akan Hadir' ? 'Lihat' : 'Konfirmasi'}</button>`}
+                </div>`).join('')}
+            </div>`;
+        }
+
+        function waButton(s) {
+            const m = state.members.find(x => x.id === s.memberId);
+            if (!m || s.date < ymd() || !['Belum Konfirmasi', 'Akan Hadir'].includes(s.status)) return '';
+            const phone = m.phone.replace(/\D/g, '').replace(/^0/, '62');
+            const text = `Assalamu'alaikum ${m.name}, mengingatkan jadwal piket Masjid Jami Al-Hamid tanggal ${s.date}, ${s.shift}, area ${s.area}. Mohon konfirmasi kehadirannya di aplikasi. Terima kasih.`;
+            return `<a href="https://wa.me/${phone}?text=${encodeURIComponent(text)}" target="_blank" rel="noopener" class="inline-block px-3 py-1 rounded-lg bg-[#1E6B38] text-white text-xs font-semibold">Ingatkan WA</a>`;
+        }
+
+        // --- TAB 1: DASHBOARD ---
+        function renderDashboardTab() {
+            const isAdmin = state.currentUser.role === 'admin';
+            const totalMembers = state.members.filter(m => m.role === 'member').length;
+            const mySchedules = state.schedules.filter(s => s.memberId === state.currentUser.id);
+            const verifiedCount = state.schedules.filter(s => s.status === 'Terverifikasi' || s.status === 'Hadir').length;
+            const pendingCount = state.schedules.filter(s => s.status === 'Menunggu Verifikasi').length;
+
+            return `
+                <div class="space-y-6">
+                    <!-- Welcome Banner -->
+                    <div class="rounded-2xl p-6 text-white border-l-4 border-gold shadow-sm" style="background: linear-gradient(135deg, #2B241A 0%, #4A3D28 100%);">
+                        <h3 class="text-xl sm:text-2xl font-bold">Assalamu'alaikum, ${state.currentUser.name}</h3>
+                        <p class="text-sm text-[#E5D5B5] mt-1">Sistem Manajemen Piket Kebersihan (Jumsih) • Masjid Jami Al-Hamid, Kp. Cibanjaran RT 04 / RW 03 Kel. Cipari</p>
+                    </div>
+
+                    ${renderReminders()}
+
+                    <!-- 4 Stat Cards -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div class="bg-white rounded-2xl border border-cream-border p-5 shadow-sm">
+                            <p class="text-xs font-bold uppercase tracking-wide text-[#706556]">${isAdmin ? 'Total Anggota' : 'Jadwal Saya'}</p>
+                            <h3 class="text-2xl font-extrabold text-bronze mt-2">${isAdmin ? `${totalMembers} Orang` : `${mySchedules.length} Sesi`}</h3>
+                            <p class="text-[11px] text-[#706556] mt-1">${isAdmin ? 'Terbagi dalam Kelompok 1–5' : `Grup: ${state.currentUser.group}`}</p>
+                        </div>
+
+                        <div class="bg-white rounded-2xl border border-cream-border p-5 shadow-sm">
+                            <p class="text-xs font-bold uppercase tracking-wide text-[#706556]">Total Sesi Piket</p>
+                            <h3 class="text-2xl font-extrabold text-bronze mt-2">${state.schedules.length} Sesi</h3>
+                            <p class="text-[11px] text-[#706556] mt-1">Semua area kebersihan masjid</p>
+                        </div>
+
+                        <div class="bg-white rounded-2xl border border-cream-border p-5 shadow-sm">
+                            <p class="text-xs font-bold uppercase tracking-wide text-[#706556]">Terverifikasi</p>
+                            <h3 class="text-2xl font-extrabold text-[#1E6B38] mt-2">${verifiedCount} Sesi</h3>
+                            <p class="text-[11px] text-[#706556] mt-1">Kehadiran & bukti valid</p>
+                        </div>
+
+                        <div class="bg-gold-light rounded-2xl border border-gold-border p-5 shadow-sm">
+                            <p class="text-xs font-bold uppercase tracking-wide text-[#8A6518]">Menunggu Verifikasi</p>
+                            <h3 class="text-2xl font-extrabold text-[#8A6518] mt-2">${pendingCount} Sesi</h3>
+                            <p class="text-[11px] text-[#8A6518]/80 mt-1">Perlu tinjauan pengurus DKM</p>
+                        </div>
+                    </div>
+
+                    <!-- Recent Schedule Table -->
+                    <div class="bg-white rounded-2xl border border-cream-border shadow-sm overflow-hidden">
+                        <div class="px-5 py-4 border-b border-cream-border flex items-center justify-between gap-2">
+                            <h4 class="font-bold text-bronze text-sm sm:text-base">Jadwal Piket Kebersihan Terkini</h4>
+                            <button onclick="switchTab('schedules')" class="text-xs font-semibold text-gold-hover hover:underline cursor-pointer">Lihat Semua →</button>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-cream-soft text-[#706556] text-[11px] uppercase tracking-wider border-b border-cream-border">
+                                        <th class="px-4 py-3.5 font-semibold">Tanggal</th>
+                                        <th class="px-4 py-3.5 font-semibold">Shift</th>
+                                        <th class="px-4 py-3.5 font-semibold">Area Masjid</th>
+                                        <th class="px-4 py-3.5 font-semibold">Kelompok</th>
+                                        <th class="px-4 py-3.5 font-semibold">Petugas</th>
+                                        <th class="px-4 py-3.5 font-semibold">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-[#F2ECE1] text-sm">
+                                    ${(isAdmin ? state.schedules : mySchedules).slice(0, 6).map(s => `
+                                        <tr class="hover:bg-cream-bg/70 transition">
+                                            <td class="px-4 py-3.5 font-semibold whitespace-nowrap">${s.date}</td>
+                                            <td class="px-4 py-3.5 whitespace-nowrap text-[#706556]">${s.shift}</td>
+                                            <td class="px-4 py-3.5">${s.area}</td>
+                                            <td class="px-4 py-3.5 whitespace-nowrap"><span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-gold-light text-[#8A6518] border border-gold-border">${s.group}</span></td>
+                                            <td class="px-4 py-3.5 font-semibold whitespace-nowrap">${s.memberName}</td>
+                                            <td class="px-4 py-3.5 whitespace-nowrap"><span class="px-2.5 py-1 rounded-full text-xs font-semibold ${getStatusBadgeClass(s.status)}">${s.status}</span></td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- TAB 2: MEMBERS (ADMIN) ---
+        function renderMembersTab() {
+            return `
+                <div class="space-y-6">
+                    <div class="bg-white rounded-2xl border border-cream-border p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+                        <div>
+                            <h3 class="text-base font-bold text-bronze">Daftar Anggota & Pembagian Kelompok</h3>
+                            <p class="text-xs sm:text-sm text-[#706556] mt-0.5">Kelola data pengurus DKM dan anggota piket (Kelompok 1–5)</p>
+                        </div>
+                        <button onclick="openMemberModal()" class="py-2.5 px-4 bg-gold hover:bg-gold-hover text-white text-sm font-semibold rounded-xl shadow-sm transition cursor-pointer">
+                            + Tambah Anggota
+                        </button>
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-cream-border shadow-sm overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-cream-soft text-[#706556] text-[11px] uppercase tracking-wider border-b border-cream-border">
+                                        <th class="px-4 py-3.5 font-semibold">Nama</th>
+                                        <th class="px-4 py-3.5 font-semibold">Peran</th>
+                                        <th class="px-4 py-3.5 font-semibold">Kelompok</th>
+                                        <th class="px-4 py-3.5 font-semibold">Email</th>
+                                        <th class="px-4 py-3.5 font-semibold">No. WhatsApp</th>
+                                        <th class="px-4 py-3.5 font-semibold text-center">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-[#F2ECE1] text-sm">
+                                    ${state.members.map(m => `
+                                        <tr class="hover:bg-cream-bg/70 transition">
+                                            <td class="px-4 py-3.5 font-semibold whitespace-nowrap">${m.name}</td>
+                                            <td class="px-4 py-3.5 whitespace-nowrap">
+                                                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${m.role === 'admin' ? 'bg-gold-light text-[#8A6518] border border-gold-border' : 'bg-[#E6F4EA] text-[#1E6B38] border border-[#C3E6CB]'}">
+                                                    ${m.role === 'admin' ? 'Admin DKM' : 'Anggota'}
+                                                </span>
+                                            </td>
+                                            <td class="px-4 py-3.5 whitespace-nowrap text-[#706556]">${m.group}</td>
+                                            <td class="px-4 py-3.5 text-[#706556]">${m.email}</td>
+                                            <td class="px-4 py-3.5 whitespace-nowrap text-[#706556]">${m.phone}</td>
+                                            <td class="px-4 py-3.5 whitespace-nowrap text-center space-x-1.5">
+                                                <button onclick="editMember(${m.id})" class="px-3 py-1 rounded-lg bg-cream-soft hover:bg-[#EAE0D2] border border-cream-border text-xs font-semibold text-bronze cursor-pointer">Edit</button>
+                                                <button onclick="deleteMember(${m.id})" class="px-3 py-1 rounded-lg bg-[#C84B31] hover:bg-[#A83B24] text-xs font-semibold text-white cursor-pointer">Hapus</button>
+                                            </td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Member Modal -->
+                    <div id="memberModal" class="fixed inset-0 bg-bronze-dark/60 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+                        <div class="bg-white rounded-2xl border border-cream-border shadow-2xl max-w-md w-full p-6">
+                            <h3 id="memberModalTitle" class="text-lg font-bold text-bronze mb-4">Tambah Anggota</h3>
+                            <form onsubmit="saveMember(event)" class="space-y-4">
+                                <div>
+                                    <label class="block text-xs font-semibold text-[#706556] mb-1">Nama Lengkap</label>
+                                    <input type="text" id="modalMemberName" required class="w-full px-3.5 py-2.5 rounded-xl border border-[#D8CCB6] text-sm focus:outline-none focus:border-gold">
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-[#706556] mb-1">Peran</label>
+                                        <select id="modalMemberRole" class="w-full px-3.5 py-2.5 rounded-xl border border-[#D8CCB6] text-sm bg-white focus:outline-none focus:border-gold">
+                                            <option value="member">Anggota Piket</option>
+                                            <option value="admin">Admin (Pengurus DKM)</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-[#706556] mb-1">Kelompok</label>
+                                        <select id="modalMemberGroup" class="w-full px-3.5 py-2.5 rounded-xl border border-[#D8CCB6] text-sm bg-white focus:outline-none focus:border-gold">
+                                            <option value="Pengurus DKM">Pengurus DKM</option>
+                                            ${GROUPS.map(g => `<option value="${g}">${g}</option>`).join('')}
+                                        </select>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-[#706556] mb-1">Email</label>
+                                    <input type="email" id="modalMemberEmail" required class="w-full px-3.5 py-2.5 rounded-xl border border-[#D8CCB6] text-sm focus:outline-none focus:border-gold">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-[#706556] mb-1">No. WhatsApp</label>
+                                    <input type="text" id="modalMemberPhone" required class="w-full px-3.5 py-2.5 rounded-xl border border-[#D8CCB6] text-sm focus:outline-none focus:border-gold">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-[#706556] mb-1">Password (kosongkan jika tidak diubah)</label>
+                                    <input type="password" id="modalMemberPassword" minlength="6" class="w-full px-3.5 py-2.5 rounded-xl border border-[#D8CCB6] text-sm focus:outline-none focus:border-gold">
+                                </div>
+                                <div class="flex justify-end gap-3 pt-2">
+                                    <button type="button" onclick="closeMemberModal()" class="px-4 py-2.5 rounded-xl bg-cream-soft border border-cream-border text-sm font-semibold text-bronze cursor-pointer">Batal</button>
+                                    <button type="submit" class="px-4 py-2.5 rounded-xl bg-gold hover:bg-gold-hover text-sm font-semibold text-white cursor-pointer">Simpan Data</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function openMemberModal() {
+            editMemberId = null;
+            document.getElementById('memberModalTitle').innerText = 'Tambah Anggota Baru';
+            document.getElementById('modalMemberName').value = '';
+            document.getElementById('modalMemberRole').value = 'member';
+            document.getElementById('modalMemberGroup').value = 'Kelompok 1';
+            document.getElementById('modalMemberEmail').value = '';
+            document.getElementById('modalMemberPhone').value = '';
+            document.getElementById('modalMemberPassword').value = '';
+            const modal = document.getElementById('memberModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeMemberModal() {
+            const modal = document.getElementById('memberModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function editMember(id) {
+            const m = state.members.find(x => x.id === id);
+            if (!m) return;
+            editMemberId = id;
+            document.getElementById('memberModalTitle').innerText = 'Edit Data Anggota';
+            document.getElementById('modalMemberName').value = m.name;
+            document.getElementById('modalMemberRole').value = m.role;
+            document.getElementById('modalMemberGroup').value = m.group;
+            document.getElementById('modalMemberEmail').value = m.email;
+            document.getElementById('modalMemberPhone').value = m.phone;
+            document.getElementById('modalMemberPassword').value = '';
+            const modal = document.getElementById('memberModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function saveMember(e) {
+            e.preventDefault();
+            const name = clean(document.getElementById('modalMemberName').value);
+            const role = document.getElementById('modalMemberRole').value;
+            const group = document.getElementById('modalMemberGroup').value;
+            const email = clean(document.getElementById('modalMemberEmail').value);
+            const phone = clean(document.getElementById('modalMemberPhone').value);
+            const password = document.getElementById('modalMemberPassword').value;
+
+            if (state.members.some(m => m.id !== editMemberId && m.email.toLowerCase() === email.toLowerCase())) {
+                return showModal('Gagal', 'Email sudah dipakai anggota lain.', true);
+            }
+            if (!editMemberId && !password) {
+                return showModal('Gagal', 'Password wajib diisi untuk anggota baru.', true);
+            }
+            const data = { name, role, group, email, phone };
+            if (password) data.password = password;
+
+            if (editMemberId) {
+                state.members = state.members.map(m => m.id === editMemberId ? { ...m, ...data } : m);
+                state.schedules = state.schedules.map(s => s.memberId === editMemberId ? { ...s, memberName: name, group } : s);
+                if (state.currentUser.id === editMemberId) state.currentUser = state.members.find(m => m.id === editMemberId);
+            } else {
+                state.members.push({ id: Date.now(), ...data });
+            }
+            saveState();
+            closeMemberModal();
+            render();
+            showModal('Berhasil Disimpan', `Data anggota "${name}" berhasil diperbarui.`);
+        }
+
+        function deleteMember(id) {
+            if (id === state.currentUser.id) return showModal('Gagal', 'Akun yang sedang dipakai tidak bisa dihapus.', true);
+            const target = state.members.find(m => m.id === id);
+            if (!confirm(`Hapus ${target.name} beserta jadwalnya?`)) return;
+            state.schedules = state.schedules.filter(s => s.memberId !== id);
+            state.members = state.members.filter(m => m.id !== id);
+            saveState();
+            render();
+            showModal('Data Dihapus', `Anggota "${target ? target.name : ''}" telah dihapus dari daftar.`);
+        }
+
+        // --- TAB 3: SCHEDULES ---
+        function renderSchedulesTab() {
+            const isAdmin = state.currentUser.role === 'admin';
+            const schedules = isAdmin ? state.schedules : state.schedules.filter(s => s.memberId === state.currentUser.id);
+            const memberOptions = state.members.filter(m => m.role === 'member');
+
+            return `
+                <div class="space-y-6">
+                    <div class="bg-white rounded-2xl border border-cream-border p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+                        <div>
+                            <h3 class="text-base font-bold text-bronze">${isAdmin ? 'Jadwal & Pembagian Area Piket' : 'Jadwal Piket Saya'}</h3>
+                            <p class="text-xs sm:text-sm text-[#706556] mt-0.5">Tanggal, shift, area kebersihan masjid, dan kelompok bertugas</p>
+                        </div>
+                        ${isAdmin ? `
+                            <button onclick="openScheduleModal()" class="py-2.5 px-4 bg-gold hover:bg-gold-hover text-white text-sm font-semibold rounded-xl shadow-sm transition cursor-pointer">
+                                + Buat Jadwal
+                            </button>
+                        ` : ''}
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-cream-border shadow-sm overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-cream-soft text-[#706556] text-[11px] uppercase tracking-wider border-b border-cream-border">
+                                        <th class="px-4 py-3.5 font-semibold">Tanggal</th>
+                                        <th class="px-4 py-3.5 font-semibold">Shift</th>
+                                        <th class="px-4 py-3.5 font-semibold">Area Masjid</th>
+                                        <th class="px-4 py-3.5 font-semibold">Kelompok</th>
+                                        <th class="px-4 py-3.5 font-semibold">Petugas</th>
+                                        <th class="px-4 py-3.5 font-semibold">Status</th>
+                                        ${isAdmin ? '<th class="px-4 py-3.5 font-semibold text-center">Aksi</th>' : ''}
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-[#F2ECE1] text-sm">
+                                    ${schedules.length === 0 ? `
+                                        <tr>
+                                            <td colspan="${isAdmin ? 7 : 6}" class="px-4 py-8 text-center text-[#706556]">Belum ada jadwal piket yang tercatat.</td>
+                                        </tr>
+                                    ` : schedules.map(s => `
+                                        <tr class="hover:bg-cream-bg/70 transition">
+                                            <td class="px-4 py-3.5 font-semibold whitespace-nowrap">${s.date}</td>
+                                            <td class="px-4 py-3.5 whitespace-nowrap text-[#706556]">${s.shift}</td>
+                                            <td class="px-4 py-3.5">${s.area}</td>
+                                            <td class="px-4 py-3.5 whitespace-nowrap"><span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-gold-light text-[#8A6518] border border-gold-border">${s.group}</span></td>
+                                            <td class="px-4 py-3.5 font-semibold whitespace-nowrap">${s.memberName}</td>
+                                            <td class="px-4 py-3.5 whitespace-nowrap"><span class="px-2.5 py-1 rounded-full text-xs font-semibold ${getStatusBadgeClass(s.status)}">${s.status}</span></td>
+                                            ${isAdmin ? `
+                                                <td class="px-4 py-3.5 whitespace-nowrap text-center">
+                                                    ${waButton(s)}
+                                                    ${s.date < ymd() && ['Belum Konfirmasi', 'Akan Hadir'].includes(s.status) ? `<button onclick="markAbsent(${s.id})" class="px-3 py-1 rounded-lg border border-[#B42318] text-[#B42318] text-xs font-semibold">Tidak Hadir</button>` : ''}
+                                                    <button onclick="openScheduleModal(${s.id})" class="px-3 py-1 rounded-lg bg-cream-soft border border-cream-border text-xs font-semibold text-bronze">Edit</button>
+                                                    <button onclick="deleteSchedule(${s.id})" class="px-3 py-1 rounded-lg bg-[#C84B31] hover:bg-[#A83B24] text-xs font-semibold text-white cursor-pointer">Hapus</button>
+                                                </td>
+                                            ` : ''}
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Schedule Modal -->
+                    <div id="scheduleModal" class="fixed inset-0 bg-bronze-dark/60 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+                        <div class="bg-white rounded-2xl border border-cream-border shadow-2xl max-w-md w-full p-6">
+                            <h3 id="schedModalTitle" class="text-lg font-bold text-bronze mb-4">Buat Jadwal Piket Baru</h3>
+                            <form onsubmit="saveSchedule(event)" class="space-y-4">
+                                <div>
+                                    <label class="block text-xs font-semibold text-[#706556] mb-1">Tanggal</label>
+                                    <input type="date" id="modalSchedDate" required class="w-full px-3.5 py-2.5 rounded-xl border border-[#D8CCB6] text-sm focus:outline-none focus:border-gold">
+                                </div>
+                                <div id="schedUntilBox">
+                                    <label class="block text-xs font-semibold text-[#706556] mb-1">Sampai Tanggal (opsional, diulang tiap minggu)</label>
+                                    <input type="date" id="modalSchedUntil" class="w-full px-3.5 py-2.5 rounded-xl border border-[#D8CCB6] text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-[#706556] mb-1">Shift Waktu</label>
+                                    <select id="modalSchedShift" class="w-full px-3.5 py-2.5 rounded-xl border border-[#D8CCB6] text-sm bg-white focus:outline-none focus:border-gold">
+                                        <option value="Pagi (06:00 - 08:00)">Pagi (06:00 - 08:00)</option>
+                                        <option value="Sore (16:00 - 18:00)">Sore (16:00 - 18:00)</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-[#706556] mb-1">Area Kebersihan Masjid</label>
+                                    <select id="modalSchedArea" class="w-full px-3.5 py-2.5 rounded-xl border border-[#D8CCB6] text-sm bg-white focus:outline-none focus:border-gold">
+                                        ${AREAS.map(a => `<option value="${a}">${a}</option>`).join('')}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-[#706556] mb-1">Petugas</label>
+                                    <select id="modalSchedMember" class="w-full px-3.5 py-2.5 rounded-xl border border-[#D8CCB6] text-sm bg-white focus:outline-none focus:border-gold">
+                                        ${memberOptions.map(m => `<option value="${m.id}">${m.name} (${m.group})</option>`).join('')}
+                                    </select>
+                                </div>
+                                <div class="flex justify-end gap-3 pt-2">
+                                    <button type="button" onclick="closeScheduleModal()" class="px-4 py-2.5 rounded-xl bg-cream-soft border border-cream-border text-sm font-semibold text-bronze cursor-pointer">Batal</button>
+                                    <button type="submit" class="px-4 py-2.5 rounded-xl bg-gold hover:bg-gold-hover text-sm font-semibold text-white cursor-pointer">Simpan Jadwal</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        let editScheduleId = null;
+
+        function openScheduleModal(id = null) {
+            editScheduleId = id;
+            const s = state.schedules.find(x => x.id === id);
+            document.getElementById('schedModalTitle').innerText = s ? 'Edit Jadwal Piket' : 'Buat Jadwal Piket Baru';
+            document.getElementById('modalSchedDate').value = s ? s.date : ymd();
+            document.getElementById('modalSchedUntil').value = '';
+            document.getElementById('schedUntilBox').classList.toggle('hidden', !!s);
+            if (s) {
+                document.getElementById('modalSchedShift').value = s.shift;
+                document.getElementById('modalSchedArea').value = s.area;
+                document.getElementById('modalSchedMember').value = s.memberId;
+            }
+            const modal = document.getElementById('scheduleModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeScheduleModal() {
+            const modal = document.getElementById('scheduleModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveSchedule(e) {
+            e.preventDefault();
+            const date = document.getElementById('modalSchedDate').value;
+            const until = document.getElementById('modalSchedUntil').value;
+            const shift = document.getElementById('modalSchedShift').value;
+            const area = document.getElementById('modalSchedArea').value;
+            const memberId = parseInt(document.getElementById('modalSchedMember').value);
+            const member = state.members.find(m => m.id === memberId);
+            if (!member) return showModal('Gagal', 'Pilih petugas terlebih dahulu.', true);
+            if (until && until < date) return showModal('Gagal', 'Tanggal akhir lebih awal dari tanggal mulai.', true);
+
+            const base = { shift, area, memberId, memberName: member.name, group: member.group };
+            const fresh = { status: 'Belum Konfirmasi', proof: '', notes: '', adminComment: '' };
+
+            if (editScheduleId) {
+                state.schedules = state.schedules.map(s => {
+                    if (s.id !== editScheduleId) return s;
+                    const changed = s.date !== date || s.shift !== shift || s.area !== area || s.memberId !== memberId;
+                    return changed ? { ...s, ...base, ...fresh, date } : s;
+                });
+            } else {
+                const last = until || date;
+                for (let d = date, i = 0; d <= last && i < 53; d = ymd(7, d), i++) {
+                    state.schedules.push({ id: Date.now() + i, date: d, ...base, ...fresh });
+                }
+            }
+            state.schedules.sort((a, b) => a.date.localeCompare(b.date));
+            saveState();
+            closeScheduleModal();
+            render();
+            showModal('Jadwal Disimpan', `Jadwal piket area ${area} berhasil disimpan.`);
+        }
+
+        function markAbsent(id) {
+            state.schedules = state.schedules.map(s => s.id === id ? { ...s, status: 'Tidak Hadir' } : s);
+            saveState();
+            render();
+        }
+
+        function deleteSchedule(id) {
+            state.schedules = state.schedules.filter(s => s.id !== id);
+            saveState();
+            render();
+            showModal('Jadwal Dihapus', 'Jadwal piket berhasil dihapus dari sistem.');
+        }
+
+        // --- TAB 4: PROOF & VERIFICATION ---
+        function renderProofTab() {
+            const isAdmin = state.currentUser.role === 'admin';
+            let schedules = isAdmin ? state.schedules : state.schedules.filter(s => s.memberId === state.currentUser.id);
+
+            if (isAdmin && !state.showAllProof) schedules = schedules.filter(s => s.status === 'Menunggu Verifikasi');
+
+            return `
+                <div class="space-y-6">
+                    <div class="bg-white rounded-2xl border border-cream-border p-5 shadow-sm">
+                        <h3 class="text-base font-bold text-bronze">${isAdmin ? 'Verifikasi Foto Bukti Kebersihan' : 'Konfirmasi Kehadiran & Unggah Foto Bukti'}</h3>
+                        <p class="text-xs sm:text-sm text-[#706556] mt-0.5">${isAdmin ? 'Tinjau foto bukti dari anggota, tambahkan komentar verifikasi, lalu setujui atau minta ulang bukti.' : 'Pilih foto bukti kebersihan dari perangkat Anda menggunakan area unggah di bawah ini.'}</p>
+                    </div>
+
+                    ${isAdmin ? `<button onclick="state.showAllProof = !state.showAllProof; render()" class="px-4 py-2 rounded-xl border border-gold text-gold-hover text-xs font-bold">${state.showAllProof ? 'Tampilkan yang menunggu verifikasi saja' : 'Tampilkan semua jadwal'}</button>` : ''}
+                    ${schedules.length ? '' : `<p class="text-sm text-[#706556] text-center py-6">${isAdmin ? 'Tidak ada bukti yang menunggu verifikasi.' : 'Belum ada jadwal untuk Anda.'}</p>`}
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        ${schedules.map(s => `
+                            <div class="bg-white rounded-2xl border border-cream-border p-5 shadow-sm flex flex-col gap-4">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div>
+                                        <span class="text-xs font-bold text-gold-hover">${s.date} • ${s.shift}</span>
+                                        <h4 class="text-base font-bold text-bronze mt-0.5">${s.area}</h4>
+                                        <p class="text-xs text-[#706556]">${s.group} — <span class="font-semibold text-bronze">${s.memberName}</span></p>
+                                    </div>
+                                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 ${getStatusBadgeClass(s.status)}">${s.status}</span>
+                                </div>
+
+                                <div class="w-full h-48 rounded-xl bg-cream-soft border border-cream-border overflow-hidden flex items-center justify-center">
+                                    ${s.proof ? `<img src="${s.proof}" alt="Bukti Kebersihan" class="w-full h-full object-cover" onerror="this.src='https://placehold.co/600x360/F5EFE6/8A6518?text=Foto+Bukti'">` : `<span class="text-sm text-[#706556]">Belum ada foto bukti</span>`}
+                                </div>
+
+                                ${s.notes ? `
+                                    <div class="bg-cream-bg border border-cream-border rounded-xl px-3.5 py-2.5 text-xs text-bronze">
+                                        <span class="font-bold">Catatan Anggota:</span> ${s.notes}
+                                    </div>
+                                ` : ''}
+
+                                ${s.adminComment ? `
+                                    <div class="bg-gold-light border border-gold-border rounded-xl px-3.5 py-2.5 text-xs text-[#5C4618]">
+                                        <span class="font-bold">Komentar Admin:</span> ${s.adminComment}
+                                    </div>
+                                ` : ''}
+
+                                ${isAdmin ? (s.status !== 'Menunggu Verifikasi' || !s.proof ? '' : `
+                                    <div class="border-t border-cream-border pt-4 space-y-3 mt-auto">
+                                        <div>
+                                            <label class="block text-xs font-semibold text-[#706556] mb-1">Komentar / Catatan Verifikasi Admin</label>
+                                            <textarea id="adminComment_${s.id}" rows="2" class="w-full px-3.5 py-2 rounded-xl border border-[#D8CCB6] text-xs focus:outline-none focus:border-gold" placeholder="Tulis catatan atau instruksi perbaikan di sini...">${s.adminComment || ''}</textarea>
+                                        </div>
+                                        <div class="flex flex-col sm:flex-row gap-2.5">
+                                            <button onclick="verifyProof(${s.id}, 'Terverifikasi')" class="flex-1 py-2.5 px-4 bg-gold hover:bg-gold-hover text-white text-xs font-bold rounded-xl transition cursor-pointer">
+                                                ✓ Setujui & Verifikasi
+                                            </button>
+                                            <button onclick="verifyProof(${s.id}, 'Minta Ulang Bukti')" class="flex-1 py-2.5 px-4 bg-[#C84B31] hover:bg-[#A83B24] text-white text-xs font-bold rounded-xl transition cursor-pointer">
+                                                ✕ Minta Ulang Bukti
+                                            </button>
+                                        </div>
+                                    </div>
+                                `) : `
+                                    <div class="border-t border-cream-border pt-4 space-y-3 mt-auto">
+                                        <p class="text-xs font-semibold text-[#8A6518]">${memberHint(s)}</p>
+                                        <label class="${canUpload(s) ? 'block' : 'hidden'} border-2 border-dashed border-gold bg-cream-bg hover:bg-gold-light rounded-xl p-4 text-center cursor-pointer transition">
+                                            <input type="file" accept="image/*" class="hidden" onchange="handleFileUpload(event, ${s.id})">
+                                            <div class="text-2xl mb-1">📷</div>
+                                            <div class="text-xs font-bold text-bronze">Klik untuk unggah foto bukti dari komputer</div>
+                                            <div class="text-[11px] text-[#706556] mt-0.5">Format JPG / PNG</div>
+                                        </label>
+
+                                        <div class="${canConfirm(s) ? '' : 'hidden'}">
+                                            <label class="block text-xs font-semibold text-[#706556] mb-1">Catatan / Alasan (jika berhalangan)</label>
+                                            <input type="text" id="memberNote_${s.id}" value="${s.notes || ''}" placeholder="Contoh: Area sudah disapu & dipel / Izin sakit" class="w-full px-3.5 py-2 rounded-xl border border-[#D8CCB6] text-xs focus:outline-none focus:border-gold">
+                                        </div>
+
+                                        <div class="${canConfirm(s) ? 'flex' : 'hidden'} flex-col sm:flex-row gap-2.5">
+                                            <button onclick="submitMemberConfirmation(${s.id}, 'Akan Hadir')" class="flex-1 py-2.5 px-4 bg-gold hover:bg-gold-hover text-white text-xs font-bold rounded-xl transition cursor-pointer">
+                                                Konfirmasi Hadir
+                                            </button>
+                                            <button onclick="submitMemberConfirmation(${s.id}, 'Tidak Hadir')" class="flex-1 py-2.5 px-4 border border-gold text-gold-hover hover:bg-gold-light text-xs font-bold rounded-xl transition cursor-pointer">
+                                                Izin / Berhalangan
+                                            </button>
+                                        </div>
+                                    </div>
+                                `}
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        // Konfirmasi: sampai hari H. Unggah: hari H setelah konfirmasi hadir, atau saat diminta ulang.
+        function canConfirm(s) {
+            return s.date >= ymd() && ['Belum Konfirmasi', 'Akan Hadir', 'Tidak Hadir'].includes(s.status);
+        }
+        function canUpload(s) {
+            return (s.status === 'Akan Hadir' && s.date === ymd()) || s.status === 'Minta Ulang Bukti';
+        }
+        function memberHint(s) {
+            if (canUpload(s)) return 'Silakan unggah foto bukti kebersihan.';
+            if (s.status === 'Akan Hadir') return s.date > ymd() ? 'Foto bisa diunggah pada hari jadwal.' : 'Jadwal sudah lewat.';
+            if (s.status === 'Belum Konfirmasi') return s.date >= ymd() ? 'Konfirmasi kehadiran Anda.' : 'Jadwal sudah lewat.';
+            return '';
+        }
+
+        function handleFileUpload(e, id) {
+            const file = e.target.files[0];
+            const target = state.schedules.find(s => s.id === id);
+            if (!file || !target || !canUpload(target)) return;
+            const img = new Image();
+            img.onload = function() {
+                // perkecil foto agar muat di penyimpanan browser
+                const scale = Math.min(1, 900 / Math.max(img.width, img.height));
+                const canvas = document.createElement('canvas');
+                canvas.width = img.width * scale;
+                canvas.height = img.height * scale;
+                canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                const proof = canvas.toDataURL('image/jpeg', 0.7);
+                URL.revokeObjectURL(img.src);
+                state.schedules = state.schedules.map(s => s.id === id ? { ...s, proof, status: 'Menunggu Verifikasi' } : s);
+                saveState();
+                render();
+                showModal('Foto Terunggah', 'Status berubah menjadi Menunggu Verifikasi.');
+            };
+            img.onerror = () => showModal('Gagal', 'File bukan gambar yang bisa dibaca.', true);
+            img.src = URL.createObjectURL(file);
+        }
+
+        function submitMemberConfirmation(id, status) {
+            const target = state.schedules.find(s => s.id === id);
+            if (!target || !canConfirm(target)) return;
+            const noteInput = document.getElementById(`memberNote_${id}`);
+            const note = noteInput ? clean(noteInput.value) : '';
+            if (status === 'Tidak Hadir' && !note) return showModal('Alasan Diperlukan', 'Tulis alasan berhalangan terlebih dahulu.', true);
+            state.schedules = state.schedules.map(s => s.id === id ? { ...s, status, notes: note } : s);
+            saveState();
+            render();
+            showModal('Konfirmasi Tercatat', `Status kehadiran Anda: ${status}.`);
+        }
+
+        function verifyProof(id, status) {
+            const commentInput = document.getElementById(`adminComment_${id}`);
+            const comment = commentInput ? clean(commentInput.value) : '';
+            state.schedules = state.schedules.map(s => s.id === id ? { ...s, status, adminComment: comment } : s);
+            saveState();
+            render();
+            showModal('Verifikasi Tersimpan', `Status jadwal berhasil diubah menjadi: ${status}.`, status === 'Minta Ulang Bukti');
+        }
+
+        // --- TAB 5: RECAP ---
+        function renderRecapTab() {
+            const isAdmin = state.currentUser.role === 'admin';
+            const memberList = isAdmin ? state.members.filter(m => m.role === 'member') : [state.currentUser];
+
+            return `
+                <div class="space-y-6">
+                    <div class="bg-white rounded-2xl border border-cream-border p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+                        <div>
+                            <h3 class="text-base font-bold text-bronze">Rekapitulasi Absensi Bulanan</h3>
+                            <p class="text-xs sm:text-sm text-[#706556] mt-0.5">Persentase keaktifan anggota piket Masjid Jami Al-Hamid</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <label class="text-xs font-bold text-[#706556]">Filter Bulan:</label>
+                            <input type="month" value="${state.selectedMonth}" onchange="updateRecapMonth(this.value)" class="px-3 py-2 rounded-xl border border-[#D8CCB6] text-sm bg-[#FFFEFC] focus:outline-none focus:border-gold">
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-cream-border shadow-sm overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-cream-soft text-[#706556] text-[11px] uppercase tracking-wider border-b border-cream-border">
+                                        <th class="px-4 py-3.5 font-semibold">Nama Anggota</th>
+                                        <th class="px-4 py-3.5 font-semibold">Kelompok</th>
+                                        <th class="px-4 py-3.5 font-semibold text-center">Total Sesi</th>
+                                        <th class="px-4 py-3.5 font-semibold text-center">Hadir (Terverifikasi)</th>
+                                        <th class="px-4 py-3.5 font-semibold text-center">Tidak Hadir</th>
+                                        <th class="px-4 py-3.5 font-semibold text-center">Persentase Keaktifan</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-[#F2ECE1] text-sm">
+                                    ${memberList.map(m => {
+                                        const scheds = state.schedules.filter(s => s.memberId === m.id && (!state.selectedMonth || s.date.startsWith(state.selectedMonth)));
+                                        const total = scheds.length;
+                                        const hadir = scheds.filter(s => s.status === 'Terverifikasi' || s.status === 'Hadir').length;
+                                        const tdkHadir = scheds.filter(s => s.status === 'Tidak Hadir').length;
+                                        const rate = total > 0 ? Math.round((hadir / total) * 100) : 0;
+
+                                        return `
+                                            <tr class="hover:bg-cream-bg/70 transition">
+                                                <td class="px-4 py-3.5 font-semibold whitespace-nowrap">${m.name}</td>
+                                                <td class="px-4 py-3.5 whitespace-nowrap text-[#706556]">${m.group}</td>
+                                                <td class="px-4 py-3.5 text-center font-semibold">${total}</td>
+                                                <td class="px-4 py-3.5 text-center font-bold text-[#1E6B38]">${hadir}</td>
+                                                <td class="px-4 py-3.5 text-center font-bold text-[#B42318]">${tdkHadir}</td>
+                                                <td class="px-4 py-3.5 text-center">
+                                                    <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-gold-light text-[#8A6518] border border-gold-border">
+                                                        ${rate}%
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        `;
+                                    }).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function updateRecapMonth(val) {
+            state.selectedMonth = val;
+            saveState();
+            render();
+        }
+
+        // --- INIT ---
+        window.onload = function() {
+            render();
+        };
+    </script>
+</body>
+</html>
